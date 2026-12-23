@@ -942,3 +942,13 @@ svg.chart.journal-rendered {background:white;border:0}
   #report-preview {padding:12px}
   #report-frame {height:60dvh}
 }
+
+/* Grouping in the data health workspace */
+#split-tool .power-grid {grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:16px}
+.split-preview {background:var(--sunk);border:1px solid var(--line);border-radius:14px;padding:18px;gap:12px}
+#split-overview,#split-done p {overflow-wrap:anywhere;line-height:1.75}
+#split-tool .tblwrap {overflow:auto;max-height:390px}
+#split-tool .apa th,#split-tool .apa td {text-align:left;white-space:nowrap}
+#split-body input {min-width:74px;max-width:154px;width:100%;padding:8px 10px}
+#split-body .group-code {max-width:92px}
+#split-tool .btn {white-space:normal}

@@ -408,9 +408,18 @@ const numVars = () => analysisVars().filter(v => v.type === "num").map(v => v.na
 const catVars = () => analysisVars().filter(v => v.type === "cat").map(v => v.name);
 function okVal(n, v) { if (isMiss(v)) return false; return varType(n) === "num" ? isFinite(+v) : true; }
 const cases = names => S.rows.filter(r => names.every(n => okVal(n, r[n])));
+function groupLabel(n, code) {
+  const g=S.vars.find(v=>v.name===n)?.groups?.find(g=>g.code===code);
+  return g ? g.label+" ("+code+")" : code;
+}
 function levels(n, rows = S.rows) {
   const u = [...new Set(rows.map(r => r[n]).filter(v => !isMiss(v)))];
   const allNum = u.every(v => isFinite(+v));
+  const ordered=S.vars.find(v=>v.name===n)?.groups;
+  if (ordered) {
+    const rank=new Map(ordered.map(({code},i)=>[code,i]));
+    return u.sort((a,b)=>(rank.get(a)??Infinity)-(rank.get(b)??Infinity));
+  }
   return u.sort((a, b) => (allNum ? a - b : a.localeCompare(b, "zh-Hant")));
 }
 function parseCSV(text) {
@@ -563,11 +572,17 @@ function outlierCheck(a, label) {
 }
 const pillTxt = { ok: "符合", warn: "留意", bad: "不符合", info: "說明" };
 
-function design(rows, preds) {
+function design(rows, preds, reference) {
   const cols = [{ name: "(截距)" }];
   preds.forEach(n => {
     if (varType(n) === "num") cols.push({ name: n, v: n });
-    else { const lv = levels(n, rows); lv.slice(1).forEach(l => cols.push({ name: `${n}：${l}`, v: n, level: l, ref: lv[0] })); }
+    else {
+      const lv = levels(n, rows);
+      if (preds.length===1 && reference) {
+        if (!lv.includes(reference)) fail("所選參考組沒有完整資料，請重新指定。");
+        lv.unshift(...lv.splice(lv.indexOf(reference),1));
+      }
+      lv.slice(1).forEach(l => cols.push({ name: `${n}：${l}`, v: n, level: l, ref: lv[0] })); }
   });
   const X = rows.map(r => cols.map(c => (c.v == null ? 1 : c.level == null ? +r[c.v] : r[c.v] === c.level ? 1 : 0)));
   return { cols, X };
@@ -587,7 +602,7 @@ const METHODS = {
   twoway: { name: "雙因子變異數分析（Type III Two-Way ANOVA）", fields: [{ k: "y", label: "依變數（數值）", type: "num" }, { k: "a", label: "因子 A（類別）", type: "cat" }, { k: "b", label: "因子 B（類別）", type: "cat" }] },
   ancova: { name: "共變數分析（Type III ANCOVA）", fields: [{ k: "y", label: "依變數（數值）", type: "num" }, { k: "g", label: "分組變數", type: "cat" }, { k: "covs", label: "共變數（數值，可複選，例如基準期）", multi: true, type: "num" }] },
   rm: { name: "重複測量 ANOVA 與線性混合模型（REML）", fields: [{ k: "times", label: "各時間點的測量（依順序）", multi: true, type: "num" }, { k: "g", label: "分組變數（可不選）", type: "cat", optional: true }, { k: "id", label: "受試者編號（可不選）", type: "any", optional: true }] },
-  km: { name: "存活分析（Kaplan-Meier 與 Log-Rank）", fields: [{ k: "time", label: "追蹤時間（數值）", type: "num" }, { k: "event", label: "事件狀態（1/是=發生，0/否=設限）", type: "any" }, { k: "g", label: "分組變數（可不選）", type: "cat", optional: true }] },
+  km: { name: "存活分析（Kaplan-Meier 與 Log-Rank）", fields: [{ k: "time", label: "追蹤時間（數值）", type: "num" }, { k: "event", label: "事件狀態", type: "any" }, {k:"positive",from:"event",label:"事件發生值（另一值為設限）"}, { k: "g", label: "分組變數（可不選）", type: "cat", optional: true }] },
   roc: { name: "ROC 曲線與 AUC 診斷效能（Youden 切點）", fields: [{ k: "score", label: "生物指標／預測分數（數值）", type: "num" }, { k: "y", label: "二元診斷結果（類別）", type: "cat" }] },
   chisq: { name: "卡方獨立性檢定與 Fisher 精確檢定", fields: [{ k: "a", label: "列變數（類別）", type: "cat" }, { k: "b", label: "欄變數（類別）", type: "cat" }] },
   mcnemar: { name: "McNemar 配對類別檢定（前後二元狀態）", fields: [{ k: "a", label: "第一次狀態（二元類別）", type: "cat" }, { k: "b", label: "第二次狀態（二元類別）", type: "cat" }] },
@@ -1176,7 +1191,12 @@ const RUN = {
     const rows = S.rows.filter(r => okVal(time, r[time]) && +r[time] >= 0 && !isMiss(r[event]) && (!g || okVal(g, r[g])));
     if (rows.length < 4) fail("有效存活紀錄少於 4 筆。");
     const posRe = /^(1|是|yes|y|true|發生|死亡|復發|事件|event)$/i;
-    const isEv = v => posRe.test(String(v).trim());
+    const eventLevels=levels(event,rows);
+    const positive=p.positive??eventLevels.find(v=>posRe.test(v));
+    if(eventLevels.length>2 || !positive || !eventLevels.includes(positive))
+      fail("請確認事件欄位與事件發生值，最多只能有兩種有效狀態。");
+    const isEv = v => v===positive;
+    const standard=positive==="1" && eventLevels.every(v=>v==="0"||v==="1");
     const lv = g ? levels(g, rows) : ["全體"];
     if (g && lv.length < 2) fail(`「${g}」僅有 ${lv.length} 個組別。`);
     if (lv.length > 8) fail(`「${g}」組別超過 8 組。`);
@@ -1206,7 +1226,7 @@ const RUN = {
       return { n: items.length, events: items.filter(x => x.e === 1).length, censored: items.filter(x => x.e === 0).length, med, endS: last.s, endSE: last.se, pts, cens, items };
     };
 
-    const curves = lv.map(l => ({ name: l, ...kmCurve(g ? rows.filter(r => r[g] === l) : rows) }));
+    const curves = lv.map(l => ({ name: groupLabel(g,l), ...kmCurve(g ? rows.filter(r => r[g] === l) : rows) }));
     const totEv = sum(curves.map(c => c.events)), totCens = sum(curves.map(c => c.censored));
     if (totEv < 1) fail("資料中沒有任何事件發生（請確認事件欄位含 1 / 是 / event）。");
 
@@ -1242,7 +1262,7 @@ const RUN = {
     }
 
     const checks = [
-      { s: "info", name: "事件與設限統計", text: `共 ${rows.length} 位受試者：${totEv} 例發生事件，${totCens} 例右設限（${fx(100 * totCens / rows.length, 1)}%）。` },
+      { s: "info", name: "事件與設限統計", text: `事件值 ${esc(positive)}，共 ${rows.length} 位受試者：${totEv} 例發生事件，${totCens} 例右設限（${fx(100 * totCens / rows.length, 1)}%）。` },
       { s: totCens / rows.length > 0.7 ? "warn" : "ok", name: "設限比例", text: totCens / rows.length > 0.7 ? "右設限比例高於 70%，中位存活時間可能尚未達到，估計不確定性較高。" : "事件與設限比例適中，適合 Kaplan-Meier 估計。" },
       { s: "info", name: "非訊息設限假設", text: "請確認失訪原因與事件風險無關（Non-informative censoring）。" }
     ];
@@ -1269,7 +1289,7 @@ const RUN = {
       n: rows.length, checks, tables,
       charts: [fig(svgKM(curves, time, lrP), "階梯曲線為 Kaplan-Meier 估計存活率；短豎線標示右設限。下表為各時間點發生事件或設限前的風險人數。")],
       apa, teach: "km",
-      code: {
+      code: !standard ? {} : {
         R: `library(survival)\nfit <- survfit(Surv(${rq(time)}, ${rq(event)}) ~ ${g ? rq(g) : "1"}, data = d)\nprint(fit)\n${g ? `survdiff(Surv(${rq(time)}, ${rq(event)}) ~ ${rq(g)}, data = d)\n` : ""}survminer::ggsurvplot(fit, data = d, pval = ${g ? "TRUE" : "FALSE"}, risk.table = TRUE)`,
         Python: `from lifelines import KaplanMeierFitter\nfrom lifelines.statistics import multivariate_logrank_test\nkmf = KaplanMeierFitter()\nfig, ax = plt.subplots(figsize=(6.5, 4.2), dpi=300)\n${g ? `for grp, df_g in d.groupby(${pq(g)}):\n    kmf.fit(df_g[${pq(time)}], event_observed=df_g[${pq(event)}], label=str(grp))\n    kmf.plot_survival_function(ax=ax)\nprint(multivariate_logrank_test(d[${pq(time)}], d[${pq(g)}], d[${pq(event)}]))` : `kmf.fit(d[${pq(time)}], event_observed=d[${pq(event)}])\nkmf.plot_survival_function(ax=ax)`}\nsns.despine(); plt.tight_layout(); plt.savefig("km_curve.png", dpi=300)`,
         SPSS: `KM ${time} ${g ? `BY ${g} ` : ""}/STATUS=${event}(1) /PRINT TABLE MEAN /PLOT SURVIVAL${g ? " /TEST LOGRANK" : ""}.`,

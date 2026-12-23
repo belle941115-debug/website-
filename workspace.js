@@ -16,7 +16,7 @@ function resetDataWorkspace() {
 function markWorkspaceDirty() { WORK.dirty = true; }
 function beforeWorkspaceOp(op) {
   WORK.pending = null;
-  if (!["health", "health-undo", "cell", "delrow"].includes(op.t)) { WORK.stack = []; $("#health-last-action").textContent = "資料已更新，已重新檢查。"; }
+  if (!["health", "health-undo", "cell", "delrow", "split"].includes(op.t)) { WORK.stack = []; $("#health-last-action").textContent = "資料已更新，已重新檢查。"; }
 }
 function renderDataWorkspace(outliers = {}) {
   WORK.outliers = outliers; WORK.audit = DataHealth.audit(S.rows, S.vars, S.missCodes, outliers);
@@ -48,7 +48,7 @@ function healthCellClass(rowIndex, column) {
 function requireAnalysisVars(method, params) {
   const names = new Set(analysisVars().map(v => v.name));
   for (const field of METHODS[method].fields) {
-    if (field.input === "number") continue;
+    if (field.input === "number" || field.choices || field.from || field.reference) continue;
     const values = field.factors ? (params.factors || []).flatMap(f => f.items || []) : [params[field.k]].flat();
     for (const name of values) if (name && !names.has(name)) throw new Error(`「${name}」已刪除或暫不分析，請重新選擇欄位。`);
   }
@@ -210,7 +210,9 @@ function applyHealthOperation(op) {
   const before = { rows: S.rows.length, missing: WORK.audit.missing };
   const snapshot = { rows: S.rows, vars: S.vars, flags: [...WORK.flags], tab: WORK.tab, current: WORK.current, form: cloneWork(formState), explorer: explorerSettings() };
   let text, R = "", Py = "";
-  if (op.t === "cell" || op.t === "delrow") {
+  if (op.t === "split") {
+    ({text,R,Py}=Grouping.apply(op.cfg));
+  } else if (op.t === "cell" || op.t === "delrow") {
     const i = S.rows.findIndex(r => r.__id === op.rid);
     if (i < 0) return null;
     if (op.t === "cell") {
@@ -549,7 +551,7 @@ function validateWorkspace(input) {
   if (names.some(n => typeof n !== "string" || ["__id", "__proto__", "constructor", "prototype"].includes(n)) || new Set(names).size !== names.length || s.vars.some(v => !["num", "cat"].includes(v.type))) throw new Error("專案的欄位定義不正確。");
   const ids = new Set();
   s.rows = s.rows.map((r, i) => { if (!r || typeof r !== "object" || Array.isArray(r)) throw new Error("專案資料列格式不正確。"); const id = typeof r.__id === "string" && !ids.has(r.__id) ? r.__id : `restored-${i}`; ids.add(id); return Object.fromEntries([["__id", id], ...names.map(n => [n, r[n] == null ? "" : String(r[n])])]); });
-  s.vars = s.vars.map(v => ({ name: v.name, type: v.type, ...(v.excluded === true ? {excluded:true} : {}) }));
+  s.vars = s.vars.map(v => ({ name: v.name, type: v.type, ...(v.groups ? Grouping.safeGroups(v.groups) : {}), ...(v.excluded === true ? {excluded:true} : {}) }));
   s.flags = Array.isArray(s.flags) ? s.flags.filter(x => typeof x === "string") : [];
   s.reviewKey = typeof s.reviewKey === "string" ? s.reviewKey : ""; s.missCodes = s.missCodes.map(String); s.source = String(s.source || p.name);
   if (!s.formState || !Object.hasOwn(METHODS, s.formState.method) || !s.formState.p || typeof s.formState.p !== "object") throw new Error("專案的分析方法設定不正確。");

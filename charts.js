@@ -233,21 +233,23 @@ function svgStack(O, la, lb, an, bn) {
   return o + "</svg>";
 }
 
-function svgForest(items, xlabel) {
-  const W = 560, rowH = 30, m = { l: 155, r: 20, t: 12, b: 42 }, H = m.t + m.b + items.length * rowH;
+function svgForest(items, xlabel, measure="OR") {
+  const labelWidth = Math.max(155,...items.map(it=>Array.from(it.name).reduce((n,c)=>n+(/[^\x00-\x7F]/.test(c)?14:8),18)));
+  const W = 405 + labelWidth, rowH = 30, m = { l: labelWidth, r: 20, t: 12, b: 42 }, H = m.t + m.b + items.length * rowH;
   const vals = items.flatMap(it => [it.lo, it.hi]).filter(v => isFinite(v) && v > 0).map(Math.log);
   let lo = Math.min(...vals, 0), hi = Math.max(...vals, 0);
   if (hi - lo < 0.5) { lo -= 0.25; hi += 0.25; }
   const xs = v => m.l + ((Math.log(v) - lo) / (hi - lo)) * (W - m.l - m.r);
-  const tks = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20].filter(v => Math.log(v) >= lo - 1e-9 && Math.log(v) <= hi + 1e-9);
-  let o = svgOpen(W, H, "勝算比森林圖");
+  let tks = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20].filter(v => Math.log(v) >= lo - 1e-9 && Math.log(v) <= hi + 1e-9);
+  if (tks.length<3 || hi-lo>6) tks=Array.from({length:5},(_,i)=>Number(Math.exp(lo+(hi-lo)*i/4).toPrecision(3)));
+  let o = svgOpen(W, H, measure==="HR"?"風險比森林圖":"勝算比森林圖");
   tks.forEach(v => { o += `<line class="grid" x1="${xs(v)}" x2="${xs(v)}" y1="${m.t}" y2="${H - m.b}"/><text class="tk" x="${xs(v)}" y="${H - m.b + 16}" text-anchor="middle">${v}</text>`; });
   o += `<line x1="${xs(1)}" x2="${xs(1)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" stroke-dasharray="3 3"/>`;
   items.forEach((it, i) => {
     const y = m.t + i * rowH + rowH / 2, sig = it.lo > 1 || it.hi < 1, c = sig ? "var(--c1)" : "var(--muted)";
     o += `<text class="lbl" x="${m.l - 8}" y="${y + 4}" text-anchor="end">${esc(it.name)}</text>`;
     o += `<line x1="${xs(Math.max(it.lo, Math.exp(lo))).toFixed(1)}" x2="${xs(Math.min(it.hi, Math.exp(hi))).toFixed(1)}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="2.2"/>`;
-    o += `<circle cx="${xs(Math.max(Math.exp(lo), Math.min(Math.exp(hi), it.est))).toFixed(1)}" cy="${y}" r="5.2" fill="${c}"><title>${esc(it.name)}：OR = ${fx(it.est)} [${fx(it.lo)}, ${fx(it.hi)}]</title></circle>`;
+    o += `<circle cx="${xs(Math.max(Math.exp(lo), Math.min(Math.exp(hi), it.est))).toFixed(1)}" cy="${y}" r="5.2" fill="${c}"><title>${esc(it.name)}：${measure} = ${fx(it.est)} [${fx(it.lo)}, ${fx(it.hi)}]</title></circle>`;
   });
   return o + `<text class="ttl" x="${(m.l + W - m.r) / 2}" y="${H - 7}" text-anchor="middle">${xlabel}</text></svg>`;
 }
