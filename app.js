@@ -111,6 +111,11 @@ document.addEventListener("keydown", e => {
 });
 
 /* Searchable method library uses the existing analysis-selection pipeline. */
+const methodSections=Object.entries(AnalysisLibrary.groups);
+const aliases={summary:"總和 全距 四分位數 變異數 SD SE 百分位數 平均值",cox:"存活分析 風險比",bland:"差值 偏差 limits of agreement",icc:"信度 組內相關",psm:"propensity score matching",mediation:"mediation",moderation:"moderation",meta:"森林圖 meta analysis",linreg:"簡單線性迴歸 單變數",normal:"常態分布 偏態 峰度",oneprop:"二項分布",frequency:"比例 次數表"};
+$("#stat-cat-menu").innerHTML=methodSections.map(([section,keys])=>
+  `<div class="cat-group"><div class="cat-group-lbl">${section}</div>`+keys.map(k=>
+  `<button type="button" class="cat-item" data-quick-method="${k}"><span class="cat-dot"></span><span>${esc(METHODS[k].name)}</span></button>`).join("")+"</div>").join("");
 const methodDialog = $("#method-dlg");
 $("#method-open").addEventListener("click", () => {
   $("#method-search").value = "";
@@ -131,7 +136,7 @@ function filterMethodLibrary() {
     let visible = 0;
     const categoryMatch = group.querySelector(".cat-group-lbl").textContent.toLocaleLowerCase().includes(q);
     $$(".cat-item", group).forEach(button => {
-      const match = categoryMatch || button.textContent.toLocaleLowerCase().includes(q);
+      const match = categoryMatch || (button.textContent+" "+(aliases[button.dataset.quickMethod]||"")).toLocaleLowerCase().includes(q);
       button.hidden = !match;
       if (match) visible++;
     });
@@ -429,7 +434,7 @@ function applyOp(x) {
       return { text: `新增變數「${nn}」＝${items.join("、")}的${label}`, R: k === "mean" ? `d[[${pq(nn)}]] <- rowMeans(d[${rv}])` : k === "sum" ? `d[[${pq(nn)}]] <- rowSums(d[${rv}])` : `d[[${pq(nn)}]] <- d[[${pq(items[1])}]] - d[[${pq(items[0])}]]`, Py: k === "mean" ? `d[${pq(nn)}] = d[${pv}].mean(axis=1, skipna=False)` : k === "sum" ? `d[${pq(nn)}] = d[${pv}].sum(axis=1, min_count=${items.length})` : `d[${pq(nn)}] = d[${pq(items[1])}] - d[${pq(items[0])}]` };
     }
     case "cell": case "delrow":
-    case "health": return applyHealthOperation(x);
+    case "split": case "health": return applyHealthOperation(x);
     case "health-undo": return undoHealthOperation();
     case "merge": return mergeApply(x);
     case "l2w": return l2wApply(x);
@@ -452,6 +457,7 @@ function doOp(op) {
 /* ------------------------------------------------------------------ Data View Rendering */
 let EDIT = null;
 function refreshData() {
+  Grouping.refresh();
   const N = S.rows.length, names = S.vars.map(v => v.name), has = names.length > 0;
   $("#overview-rows").textContent = N.toLocaleString();
   $("#overview-vars").textContent = names.length;
@@ -735,9 +741,30 @@ function renderForm() {
   const hidden = S.vars.filter(v => v.excluded);
   $("#analysis-exclusions").hidden = !hidden.length;
   $("#analysis-exclusions").innerHTML = hidden.length ? `暫不分析：${hidden.map(v => esc(v.name)).join("、")}。<a href="#data">回資料健檢管理</a>` : "";
-  $("#m-method").innerHTML = Object.entries(METHODS).map(([k, m]) => `<option value="${k}"${k === formState.method ? " selected" : ""}>${m.name}</option>`).join("");
+  $("#m-method").innerHTML = methodSections.map(([section,keys])=>`<optgroup label="${section}">`+keys.map(k=>`<option value="${k}"${k===formState.method?" selected":""}>${esc(METHODS[k].name)}</option>`).join("")+"</optgroup>").join("");
   const m = METHODS[formState.method], p = formState.p;
+  $("#method-help").hidden=!m.help;
+  $("#method-help").textContent=m.help||"";
+  if(formState.method==="meta"){
+    const example=document.createElement("button");
+    example.type="button";example.className="btn ghost sm";example.textContent="下載統合分析範例 CSV";
+    example.onclick=()=>saveFile("BioNova_Meta_example.csv","\uFEFF研究名稱,效果量,標準誤\n模擬研究 A,0.20,0.12\n模擬研究 B,-0.10,0.18\n模擬研究 C,0.90,0.30\n模擬研究 D,0.50,0.16\n","text/csv;charset=utf-8");
+    $("#method-help").append(" ",example);
+  }
   $("#m-fields").innerHTML = m.fields.map(f => {
+    if(f.reference) {
+      const source=p.pred?.length===1?p.pred[0]:"";
+      if(!source||varType(source)!=="cat")return '<input id="f-reference" type="hidden" value="">';
+      const lv=levels(source);
+      return `<label class="f" for="f-reference">${f.label}<select id="f-reference">${lv.map(v=>`<option value="${esc(v)}"${p.reference===v?" selected":""}>${esc(groupLabel(source,v))}</option>`).join("")}</select></label>`;
+    }
+    if(f.choices || f.from) {
+      const source=p[f.from];
+      const lv=f.from && source && analysisVars().some(v=>v.name===source)?levels(source):[];
+      const opts=f.choices || (lv.length===2 || (formState.method==="km" && lv.length===1)?lv.map(v=>[v,v]):[]);
+      const hint=f.from?`<option value="">${!source?"請先選欄位":!opts.length?"需恰有兩個類別":"請指定類別"}</option>`:"";
+      return `<label class="f" for="f-${f.k}">${f.label}<select id="f-${f.k}">${hint}${opts.map(([v,label])=>`<option value="${esc(v)}"${p[f.k]===v?" selected":""}>${esc(label)}</option>`).join("")}</select></label>`;
+    }
     if (f.factors) {
       const facs = p.factors && p.factors.length ? p.factors : [{ name: "因素1", items: [] }];
       return `<div class="stack"><span class="hint" style="font-weight:500">${f.label}</span>${facs.map((fc, i) => `<div class="fac"><div class="row"><input type="text" id="fac-name-${i}" value="${esc(fc.name)}" style="flex:1 1 120px">${facs.length > 1 ? `<button class="btn quiet sm" type="button" data-delfac="${i}">移除</button>` : ""}</div>${multiList("fac-items-" + i, fc.items || [], "num")}</div>`).join("")}${facs.length < 6 ? `<button class="btn ghost sm" type="button" id="add-fac">+ 增加因素</button>` : ""}</div>`;
@@ -762,7 +789,34 @@ function readForm() {
   return p;
 }
 
+$("#m-fields").addEventListener("change",e=>{
+  if(formState.method==="cox" && e.target.closest("#f-pred")){
+    const id=e.target.id;
+    formState.p=readForm();delete formState.p.reference;renderForm();
+    document.getElementById(id)?.focus({preventScroll:true});return;
+  }
+  const f=METHODS[formState.method].fields.find(f=>f.from && e.target.id==="f-"+f.from);
+  if(f) { formState.p=readForm(); formState.p[f.k]="";renderForm(); }
+});
+function survivalParams(method,group) {
+  const previous=["km","cox"].includes(formState.method)?readForm():{};
+  const names=analysisVars().map(v=>v.name);
+  const time=numVars().includes(previous.time)?previous.time:numVars().find(n=>/^(os[._ ]?(time|months|days)|追蹤月數|追蹤時間|存活時間)$/i.test(n))||"";
+  const event=names.includes(previous.event)&&previous.event!==group?previous.event:names.find(n=>n!==group&&/^(os([._ ]?status)?|vital_status|事件發生|事件狀態)$/i.test(n))||"";
+  const lv=event?levels(event):[];
+  const positive=(previous.event===event&&lv.includes(previous.positive)?previous.positive:lv.find(v=>/^(1|是|死亡|dead|deceased|1:\s*(dead|deceased))$/i.test(v)))||"";
+  return {time,event,positive,...(method==="km"?{g:group}:{pred:[group],reference:levels(group)[0]})};
+}
 function smartParamsFor(method) {
+  if(method==="cox" || method==="km"){
+    const last=analysisVars().filter(v=>v.type==="cat" && v.groups).at(-1);
+    if(last) {
+      const prev=["km","cox"].includes(formState.method)?readForm():{};
+      const prior=prev.g || (prev.pred?.length===1?prev.pred[0]:"");
+      return survivalParams(method,analysisVars().some(v=>v.name===prior&&v.groups)?prior:last.name);
+    }
+  }
+  if(AnalysisLibrary.extra[method])return AnalysisLibrary.defaults(method);
   const ns = numVars(), cs = catVars();
   const has = n => analysisVars().some(v => v.name === n);
   const twoCats = cs.filter(c => levels(c).length === 2);
@@ -777,7 +831,7 @@ function smartParamsFor(method) {
     case "twoway": return { y: bio ? "第8週HbA1c" : ns[0] || "", a: multiCats[0] || cs[0] || "", b: twoCats[0] || cs[1] || "" };
     case "ancova": return { y: bio ? "第8週HbA1c" : ns[1] || ns[0] || "", g: multiCats[0] || cs[0] || "", covs: bio ? ["基準期HbA1c"] : ns.slice(0, 1) };
     case "rm": return bio ? { times: ["基準期HbA1c", "第8週HbA1c", "第16週HbA1c"], g: "療程組別", id: "受試者ID" } : { times: ns.slice(0, 3), g: cs[0] || "", id: "" };
-    case "km": return bio ? { time: "追蹤月數", event: "事件發生", g: "療程組別" } : { time: ns[0] || "", event: twoCats[0] || ns[1] || "", g: cs[0] || "" };
+    case "km": return bio ? { time: "追蹤月數", event: "事件發生", positive:"1", g: "療程組別" } : { time: ns[0] || "", event: twoCats[0] || ns[1] || "", g: cs[0] || "" };
     case "roc": return bio ? { score: "第8週HbA1c", y: "血糖達標" } : { score: ns[0] || "", y: twoCats[0] || cs[0] || "" };
     case "chisq": return bio ? { a: "療程組別", b: "血糖達標" } : { a: cs[0] || "", b: cs[1] || "" };
     case "mcnemar": return bio ? { a: "前測達標", b: "血糖達標" } : { a: twoCats[0] || cs[0] || "", b: twoCats[1] || cs[1] || "" };
@@ -830,7 +884,7 @@ function runAnalysis(method, params, quiet) {
   r.dataStamp = dataStamp();
   S.results.unshift(r);
   markWorkspaceDirty();
-  addLog("分析", `${METHODS[method].name}：${r.vars.join("、")}`, r.code.R, r.code.Python);
+  addLog("分析", `${METHODS[method].name}：${r.vars.join("、")}`, r.code.R || "# 此分析請從 BioNova 專案重算", r.code.Python || "# 此分析請從 BioNova 專案重算");
   renderResults(); animateFresh(r.id);
   const rc = $("#res-count"); if (rc) { rc.hidden = false; rc.textContent = S.results.length; }
   if (!quiet) toast("統計分析完成 ✦");
@@ -856,12 +910,12 @@ function rerunCharts(r) {
 }
 
 function renderResult(r) {
-  const t = TEACH[r.teach];
+  const t = TEACH[r.teach],extended=!!AnalysisLibrary.extra[r.method] || (r.method==="km" && !r.code.R);
   return `<article class="result" id="res-${r.id}">
     <div class="rh">
       <div><span class="rid">#${String(r.id).padStart(2, "0")} · ${r.time}</span><h2>${esc(r.title)}</h2></div>
       <div class="row">
-        <span class="meta">n = ${r.n}${r.excluded > 0 ? `（排除 ${r.excluded} 筆缺失）` : ""}</span>
+        <span class="meta">n = ${r.n}${r.excluded > 0 ? `（未納入 ${r.excluded} 筆）` : ""}</span>
         <button class="btn ghost sm" type="button" data-addrep="${r.id}">加入報告</button>
         <details class="exp-menu"><summary class="btn ghost sm">匯出</summary><div class="exp-drop">
           <button type="button" data-copy-word="${r.id}">Word 文件</button>
@@ -876,18 +930,21 @@ function renderResult(r) {
       <p class="headline">${r.headline}</p>
       ${r.fixes && r.fixes.length ? `<div class="autofix-card-bar">${r.fixes.map((fxItem, idx) => `<button class="btn sm" type="button" data-resfix="${r.id}:${idx}">${esc(fxItem.label)}</button>`).join("")}</div>` : ""}
       <details class="fold result-diagnostics"><summary>前提假設與資料診斷</summary><div class="fold-body"><ul class="checks">${r.checks.map(c => `<li><span class="pill ${c.s}">${pillTxt[c.s]}</span><span><b>${c.name}</b>：${c.text}</span></li>`).join("")}</ul></div></details>
-      <div class="res-grid${r.charts.length ? "" : " no-figures"}"><div class="stack result-figures">${r.charts.join("")}${r.charts.length ? axisPanel(r) : ""}</div>
+      <div class="res-grid${r.charts.length ? "" : " no-figures"}"><div class="stack result-figures">${r.charts.join("")}${r.charts.length && !extended ? axisPanel(r) : ""}</div>
         <div class="stack result-summary">
         <section class="apa-box"><div class="row" style="justify-content:space-between"><div class="sec-title" style="margin:0">APA 格式報告文字</div><button class="btn ghost sm" type="button" data-copy-apa="${r.id}">複製文字</button></div><p class="apa-text" id="apa-${r.id}">${r.apa}</p></section>
         <section class="ai-box"><div class="row" style="justify-content:space-between"><div class="sec-title" style="margin:0">AI 白話解讀</div><button class="btn ghost sm" type="button" data-ai-explain="${r.id}">✦ 請 AI 白話解讀</button></div><p class="ai-out" id="ai-${r.id}"${r.aiText ? "" : " hidden"}>${esc(r.aiText || "")}</p><p class="hint">僅傳送此卡統計摘要，不傳送原始資料。</p></section>
         </div>
       </div>
-      <details class="fold result-tables"><summary>完整統計表格 · ${r.tables.length} 組結果</summary><div class="fold-body stack">${r.tables.join("")}</div></details>
+      <details class="fold result-tables"${extended?" open":""}><summary>完整統計表格 · ${r.tables.length} 組結果</summary><div class="fold-body stack">${r.tables.join("")}</div></details>
       ${r.plan ? `<p class="plan">${r.plan}</p>` : ""}
+      ${extended ? `<details class="fold"><summary>檢視分析設定與重新使用</summary><div class="fold-body">
+        ${METHODS[r.method].fields.map(f=>`<p>${esc(f.label)} · ${esc(f.choices?.find(c=>c[0]===r.params[f.k])?.[1]??([r.params[f.k]].flat().join("、")||"未使用"))}</p>`).join("")}
+        <button type="button" class="btn ghost sm" data-reuse-analysis="${r.id}">帶回工作台</button></div></details>` : `
       <details class="fold"><summary>在其他軟體重現（R、Python + Seaborn、SPSS、Stata、SAS）</summary><div class="fold-body">
         <div class="row" style="justify-content:space-between"><div class="code-tabs" role="tablist">${TABS.map((k, i) => `<button type="button" role="tab" aria-selected="${i === 0}" data-ctab="${r.id}:${k}">${k === "Python" ? "Python + Seaborn" : k}</button>`).join("")}</div><button class="btn ghost sm" type="button" data-copy-code="${r.id}">複製程式碼</button></div>
         <pre class="code" id="code-${r.id}">${esc(PRE.R + "\n" + r.code.R)}</pre>
-      </div></details>
+      </div></details>`}
       ${t ? `<details class="fold teach"${S.teach ? " open" : ""}><summary>教學解說：${METHODS[r.method].name}怎麼看</summary><div class="fold-body"><div class="teach-grid">
         <div><h4>這是什麼</h4><p>${t.what}</p><h4 style="margin-top:10px">使用時機</h4><p>${t.when}</p></div>
         <div><h4>解讀重點</h4><ul>${t.read.map(x => `<li>${x}</li>`).join("")}</ul></div>
@@ -939,6 +996,7 @@ function validateRec(method, params) {
   const M = METHODS[method]; if (!M) return null; const p = {};
   for (const f of M.fields) {
     const ok = n => analysisVars().some(v => v.name === n && (f.type === "any" || v.type === f.type));
+    if(f.choices||f.from||f.input||f.reference) return null;
     if (f.factors) { const fs = (Array.isArray(params.factors) ? params.factors : []).map((x, i) => ({ name: String((x && x.name) || `因素${i + 1}`), items: (Array.isArray(x && x.items) ? x.items : []).filter(ok) })).filter(x => x.items.length >= 2); if (!fs.length) return null; p.factors = fs; continue; }
     if (f.optional) { p[f.k] = params[f.k] && ok(params[f.k]) ? params[f.k] : ""; continue; }
     if (f.multi) { const arr = (Array.isArray(params[f.k]) ? params[f.k] : []).filter(ok); if (!arr.length) return null; p[f.k] = arr; }
@@ -950,7 +1008,7 @@ $("#ai-ask").addEventListener("click", async () => {
   const q = $("#ai-q").value.trim(), box = $("#ai-rec"), btn = $("#ai-ask");
   if (!q) { box.innerHTML = `<p class="err">請先輸入你的研究問題。</p>`; return; }
   if (!aiReady()) { box.innerHTML = `<p class="err">尚未連接 AI，請先點上方「AI 助理」設定 API 金鑰。</p>`; $("#ai-open").click(); return; }
-  const list = Object.entries(METHODS).map(([k, m]) => `${k}：${m.name}；參數 ${JSON.stringify(Object.fromEntries(m.fields.map(f => [f.k, f.factors ? '[{"name":"因素","items":[數值]}]' : (f.multi ? "[變數陣列]" : "變數名稱")])))}`).join("\n");
+  const list = Object.entries(METHODS).filter(([k])=>!AnalysisLibrary.extra[k]).map(([k, m]) => `${k}：${m.name}；參數 ${JSON.stringify(Object.fromEntries(m.fields.map(f => [f.k, f.factors ? '[{"name":"因素","items":[數值]}]' : (f.multi ? "[變數陣列]" : "變數名稱")])))}`).join("\n");
   const prompt = `你是生物統計顧問。依研究問題與變數清單選出最適合的 method 與 params（只能用清單中變數名）。回傳 JSON：{"method":"代號或none","params":{...},"reason":"繁體中文理由","caution":"注意事項"}\n\n可用方法：\n${list}\n\n變數清單：\n${varMeta()}\n\n研究問題：${q}`;
   btn.disabled = true; box.innerHTML = `<p class="hint">AI 正在分析研究設計…</p>`;
   try {
@@ -1095,7 +1153,7 @@ $("#dl-json").addEventListener("click", () => {
       headline: r.headline.replace(/<[^>]+>/g, ""),
       apa: r.apa.replace(/<[^>]+>/g, ""),
       checks: r.checks.map(c => ({ status: c.s, name: c.name, text: c.text.replace(/<[^>]+>/g, "") })),
-      code: r.code
+      code: r.code, params:r.params, metrics:r.metrics
     }))
   };
   saveFile(`BioNova_結果_${today()}.json`, JSON.stringify(payload, null, 2), "application/json");
@@ -1463,6 +1521,14 @@ document.addEventListener("click", async e => {
     return;
   }
 
+  if (b.dataset.reuseAnalysis) {
+    const r=S.results.find(r=>r.id===+b.dataset.reuseAnalysis);
+    if(!r)return;
+    try {requireAnalysisVars(r.method,r.params);} catch(e){toast(e.message);return;}
+    formState={method:r.method,p:cloneWork(r.params)};
+    renderForm(); $("#m-err").hidden=true; $("#m-autofix").hidden=true;
+    $("#m-method").scrollIntoView({block:"center"});return;
+  }
   // Quick-select method from the searchable method library
   if (b.dataset.quickMethod) {
     if (methodDialog.open) methodDialog.close();
@@ -1592,6 +1658,7 @@ function refreshAll() {
   if (currentView() === "log") renderLog();
 }
 
+Grouping.init();
 applyChart();
 renderGuide();
 renderPwFields();

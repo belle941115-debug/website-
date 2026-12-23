@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>BioNova · 生物統計星圖工作站</title>
-  <meta name="description" content="深色星空質感生物統計網頁工作站：資料清理與轉置、17 種統計方法與自動假設診斷、Seaborn 出版級繪圖微調與 PNG/SVG 匯出、檢定力規劃、APA 報告與多軟體程式碼重現。">
+  <meta name="description" content="深色星空質感生物統計網頁工作站：資料清理與轉置、37 種統計方法與自動假設診斷、Seaborn 出版級繪圖微調與 PNG/SVG 匯出、檢定力規劃、APA 報告與多軟體程式碼重現。">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600&family=Space+Grotesk:wght@500;600;700&family=Oxanium:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="styles.css?v=report-2">
+  <link rel="stylesheet" href="styles.css?v=split-1">
 </head>
 <body>
   <!-- Interactive Starfield & Bioluminescent Nebula Backdrop -->
@@ -112,6 +112,32 @@
                 </div></details>
                 <details class="health-codes"><summary>全表缺失代碼設定</summary><div class="row"><label class="f" for="miss-codes">其他代碼（逗號分隔，套用到全部欄位）<input type="text" id="miss-codes" placeholder="例如 -99, 999"></label><button class="btn ghost sm" id="miss-apply" type="button">套用代碼</button></div><p class="hint">預設將空白、NA、N/A、NaN、NULL、句點視為缺失。只想處理一欄時，請在問題清單選擇「設為缺失」。</p></details>
               </section>
+              <details class="panel data-advanced" id="split-tool">
+                <summary>連續變數切分 <span class="hint">依中位數、分位數或自訂切點分組</span></summary>
+                <div id="split-editor" class="stack">
+                  <div class="power-grid">
+                    <label class="f">數值欄位<select id="split-source"></select></label>
+                    <label class="f">切分方式<select id="split-mode"></select></label>
+                    <label class="f" hidden><span id="split-param-title">切點</span><input id="split-param" type="text" placeholder="例如 2.5, 5"></label>
+                    <label class="f">等於切點時<select id="split-boundary"><option value="lower">歸入較低組（≤）</option><option value="upper">歸入較高組（≥）</option></select></label>
+                    <label class="f">新欄位名稱<input id="split-name" type="text" maxlength="100"></label>
+                  </div>
+                  <div class="split-preview stack">
+                    <div class="view-kicker">分組預覽</div>
+                    <strong id="split-overview" role="status"></strong>
+                    <div class="tblwrap"><table class="apa"><thead><tr><th>組別名稱</th><th>編碼</th><th>數值範圍</th><th>人數</th><th>有效百分比</th></tr></thead><tbody id="split-body"></tbody></table></div>
+                    <p class="hint">只用有效數值計算。缺失及格式錯誤會在新欄留空，原始欄位與所有資料列都會保留。等頻切分時相同數值留在同一組，人數可能不同。</p>
+                  </div>
+                  <p class="err" id="split-error" role="alert" hidden></p>
+                  <div class="row"><button id="split-run" class="btn" type="button" disabled>建立分組欄位</button><span class="hint">分組會固定在建立時的切點。若之後更動資料，請重新分組。</span></div>
+                </div>
+                <div class="stack" hidden id="split-done">
+                  <h3>已建立分組欄位</h3><p role="status"></p>
+                  <div class="row"><button class="btn" id="split-km" type="button">Kaplan-Meier 存活分析</button>
+                    <button class="btn ghost" id="split-cox" type="button">單變項 Cox 迴歸</button>
+                    <button class="btn quiet" id="split-again" type="button">再切分一欄</button></div>
+                </div>
+              </details>
               <details class="panel data-advanced" id="data-review"><summary>完整資料表與手動編輯</summary><div class="stack review-stats"><div class="workspace-section-head"><span class="hint" id="preview-note"></span></div><div class="row health-preview-tools"><label class="f" for="preview-filter">顯示資料<select id="preview-filter"><option value="all">全部資料列</option><option value="missing">有缺失的資料列</option><option value="invalid">有數值格式錯誤的列</option><option value="sentinel">有疑似缺失代碼的列</option><option value="outlier">有極端值的列</option><option value="duplicate">重複資料列</option></select></label><label class="f" for="preview-column">檢查欄位<select id="preview-column"><option value="">全部欄位</option></select></label><span class="hint" id="preview-count" role="status"></span></div><div class="preview-wrap" id="preview"></div></div></details>
               <div class="health-export-grid">              <div class="panel stack">
                 <h2>多格式資料匯出</h2>
@@ -218,7 +244,7 @@
               <div class="view-kicker"><span class="tiny-star">✦</span> YOUR BIOSTATISTICS OBSERVATORY</div>
               <h1>讓數據，<br>成為你的<span>發現。</span></h1>
               <p>從研究問題到清晰洞見，<br class="hero-break">在這片星空，找到屬於你的答案。</p>
-              <div class="hero-tags"><span>17 種統計方法</span><span>出版級圖表</span><span>可重現分析</span></div>
+              <div class="hero-tags"><span>37 種統計方法</span><span>出版級圖表</span><span>可重現分析</span></div>
             </div>
             <div class="orbital-art" aria-hidden="true">
               <svg viewBox="0 0 500 310" fill="none">
@@ -248,7 +274,7 @@
           <div class="workspace-overview" aria-label="目前工作空間摘要">
             <div class="overview-item"><span class="overview-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16M8 4v16M16 4v16"/><rect x="3" y="3" width="18" height="18" rx="3"/></svg></span><div><span class="overview-label">資料樣本</span><div><strong id="overview-rows">0</strong><span class="overview-unit">筆</span></div></div></div>
             <div class="overview-item"><span class="overview-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V4M4 20h17M8 15l4-5 4 2 5-7"/></svg></span><div><span class="overview-label">研究變數</span><div><strong id="overview-vars">0</strong><span class="overview-unit">個</span></div></div></div>
-            <div class="overview-item"><span class="overview-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 6.2L21 12l-6.2 2.8L12 21l-2.8-6.2L3 12l6.2-2.8Z"/></svg></span><div><span class="overview-label">統計方法</span><div><strong>17</strong><span class="overview-unit">種</span></div></div></div>
+            <div class="overview-item"><span class="overview-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 6.2L21 12l-6.2 2.8L12 21l-2.8-6.2L3 12l6.2-2.8Z"/></svg></span><div><span class="overview-label">統計方法</span><div><strong>37</strong><span class="overview-unit">種</span></div></div></div>
             <div class="overview-item"><span class="overview-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9ZM14 3v6h6M8 13h8M8 17h5"/></svg></span><div><span class="overview-label">分析結果</span><div><strong id="overview-results">0</strong><span class="overview-unit">份</span></div></div></div>
           </div>
 
@@ -266,6 +292,7 @@
                 </div>
               </div>
               <div id="analysis-exclusions" class="hint" hidden></div>
+              <p id="method-help" class="hint" hidden></p>
               <div id="m-fields" class="studio-fields"></div>
               <p class="err" id="m-err" hidden></p>
               <div id="m-autofix" hidden></div>
@@ -512,86 +539,10 @@
   </div>
 
   <dialog class="mx-dlg method-dialog" id="method-dlg" aria-labelledby="method-dlg-title">
-    <div class="dlg-head"><div><div class="view-kicker">METHOD LIBRARY</div><h2 id="method-dlg-title">探索 17 種統計方法</h2></div><button class="btn quiet" id="method-close" type="button" aria-label="關閉統計方法選單">✕</button></div>
-    <div class="dlg-body"><label class="f" for="method-search">搜尋方法<input id="method-search" type="search" placeholder="輸入 t 檢定、存活、迴歸…"></label>
-      <div class="cat-groups" id="stat-cat-menu">
-        <div class="cat-group">
-          <div class="cat-group-lbl">探索與單樣本</div>
-          <button type="button" class="cat-item" data-quick-method="desc">
-            <span class="cat-dot"></span><span>描述統計（Table 1）</span>
-          </button>
-          <button type="button" class="cat-item" data-quick-method="onesamp">
-            <span class="cat-dot"></span><span>單樣本 t 檢定（基準 μ₀）</span>
-          </button>
-        </div>
-
-        <div class="cat-group">
-          <div class="cat-group-lbl">組別與多因子比較</div>
-          <button type="button" class="cat-item" data-quick-method="ttest">
-            <span class="cat-dot"></span><span>獨立樣本 t 檢定</span>
-          </button>
-          <button type="button" class="cat-item" data-quick-method="paired">
-            <span class="cat-dot"></span><span>成對樣本 t 檢定</span>
-          </button>
-          <button type="button" class="cat-item" data-quick-method="anova">
-            <span class="cat-dot"></span><span>單因子 ANOVA / Welch</span>
-          </button>
-          <button type="button" class="cat-item" data-quick-method="twoway">
-            <span class="cat-dot"></span><span>雙因子 ANOVA（交互作用）</span>
-          </button>
-          <button type="button" class="cat-item" data-quick-method="ancova">
-            <span class="cat-dot"></span><span>共變數分析 ANCOVA</span>
-          </button>
-          <button type="button" class="cat-item" data-quick-method="rm">
-            <span class="cat-dot"></span><span>重複測量與混合模型</span>
-          </button>
-        </div>
-
-        <div class="cat-group">
-          <div class="cat-group-lbl">臨床存活與診斷</div>
-          <button type="button" class="cat-item" data-quick-method="km">
-            <span class="cat-dot"></span><span>Kaplan-Meier 存活分析</span>
-          </button>
-          <button type="button" class="cat-item" data-quick-method="roc">
-            <span class="cat-dot"></span><span>ROC 曲線與 AUC 切點</span>
-          </button>
-        </div>
-
-        <div class="cat-group">
-          <div class="cat-group-lbl">關聯與列聯表</div>
-          <button type="button" class="cat-item" data-quick-method="chisq">
-            <span class="cat-dot"></span><span>卡方／Fisher 精確檢定</span>
-          </button>
-          <button type="button" class="cat-item" data-quick-method="mcnemar">
-            <span class="cat-dot"></span><span>McNemar 配對類別檢定</span>
-          </button>
-          <button type="button" class="cat-item" data-quick-method="corr">
-            <span class="cat-dot"></span><span>Pearson／Spearman 相關</span>
-          </button>
-        </div>
-
-        <div class="cat-group">
-          <div class="cat-group-lbl">多因子迴歸模型</div>
-          <button type="button" class="cat-item" data-quick-method="linreg">
-            <span class="cat-dot"></span><span>多元線性迴歸</span>
-          </button>
-          <button type="button" class="cat-item" data-quick-method="logreg">
-            <span class="cat-dot"></span><span>二元邏輯斯迴歸（OR）</span>
-          </button>
-        </div>
-
-        <div class="cat-group">
-          <div class="cat-group-lbl">量表心理計量</div>
-          <button type="button" class="cat-item" data-quick-method="reliab">
-            <span class="cat-dot"></span><span>信度分析（α 與 ω）</span>
-          </button>
-          <button type="button" class="cat-item" data-quick-method="cfa">
-            <span class="cat-dot"></span><span>驗證性因素分析 CFA</span>
-          </button>
-        </div>
-      </div>
-
-<p class="muted" id="method-no-match" hidden>沒有符合的方法，請換個關鍵字試試。</p></div>
+    <div class="dlg-head"><div><div class="view-kicker">METHOD LIBRARY</div><h2 id="method-dlg-title">探索 37 種統計方法</h2></div><button class="btn quiet" id="method-close" type="button" aria-label="關閉統計方法選單">✕</button></div>
+    <div class="dlg-body"><label class="f" for="method-search">搜尋方法<input id="method-search" type="search" placeholder="輸入平均數、百分比、HR、迴歸…"></label>
+      <div class="cat-groups" id="stat-cat-menu"></div>
+      <p class="muted" id="method-no-match" hidden>沒有符合的方法，請換個關鍵字試試。</p></div>
   </dialog>
 
   <!-- ==================== MY AI DIALOG ==================== -->
@@ -665,7 +616,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <!-- BioNova Modular Scripts -->
   <script src="starfield.js?v=starlight-2"></script>
-  <script src="stat-engine.js?v=report-2"></script>
+  <script src="stat-engine.js?v=split-1"></script>
   <dialog id="paper-dialog" aria-labelledby="paper-title">
     <div class="paper-head">
       <div><div class="view-kicker">FIGURE STUDIO</div><h2 id="paper-title">論文圖匯出</h2></div>
@@ -700,11 +651,13 @@
       </div>
     </div>
   </dialog>
-  <script src="charts.js?v=report-2"></script>
-  <script src="publication.js?v=report-2"></script>
-  <script src="missing-data.js?v=report-2"></script>
-  <script src="workspace.js?v=report-2"></script>
-  <script src="report.js?v=report-2"></script>
-  <script src="app.js?v=report-2"></script>
+  <script src="charts.js?v=split-1"></script>
+  <script src="publication.js?v=split-1"></script>
+  <script src="missing-data.js?v=split-1"></script>
+  <script src="workspace.js?v=split-1"></script>
+  <script src="report.js?v=split-1"></script>
+  <script src="methods.js?v=split-1"></script>
+  <script src="split.js?v=split-1"></script>
+  <script src="app.js?v=split-1"></script>
 </body>
 </html>
